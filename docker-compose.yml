@@ -1,0 +1,51 @@
+version: '3.8'
+
+services:
+  # Node.js应用
+  wechat-app:
+    build: ./app
+    container_name: wechat-app
+    restart: unless-stopped
+    environment:
+      - NODE_ENV=production
+      - PORT=3000
+      - WECHAT_TOKEN=${WECHAT_TOKEN:-your_wechat_token}
+    volumes:
+      - ./app:/app
+      - /app/node_modules  # 使用匿名卷避免本地覆盖
+      - ./logs:/app/logs
+    networks:
+      - wechat-network
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:3000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+
+  # Nginx反向代理
+  nginx:
+    image: nginx:alpine
+    container_name: wechat-nginx
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./logs:/var/log/nginx
+      # SSL证书目录（待配置）
+      # - ./ssl:/etc/nginx/ssl:ro
+    depends_on:
+      - wechat-app
+    networks:
+      - wechat-network
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+networks:
+  wechat-network:
+    driver: bridge
